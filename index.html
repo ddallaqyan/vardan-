@@ -1,0 +1,183 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Баран: ночь волка</title>
+<style>
+:root{--bg:#0b1020;--fg:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;left:12px;top:calc(env(safe-area-inset-top,0px) + 10px);font-size:18px;text-shadow:0 2px 4px #000}
+#bar{width:150px;height:10px;background:#0006;border-radius:6px;overflow:hidden;margin-top:6px}
+#bar i{display:block;height:100%;width:0;background:#7be04a}
+#msg{position:fixed;left:50%;top:18%;transform:translateX(-50%);max-width:86%;text-align:center;font-size:22px;font-weight:600;text-shadow:0 2px 6px #000;opacity:0;transition:opacity .5s;pointer-events:none}
+#bark{position:fixed;left:50%;top:40%;transform:translateX(-50%);font-size:34px;font-weight:800;color:#ffd27a;text-shadow:0 3px 6px #000;opacity:0;pointer-events:none}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;display:flex;align-items:center;justify-content:center;font-size:48px;transition:opacity .8s}
+#red{position:fixed;inset:0;background:radial-gradient(transparent 40%,#c00 100%);opacity:0;pointer-events:none}
+#joy{position:fixed;left:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:130px;height:130px;border-radius:50%;background:#ffffff22;border:2px solid #fff5}
+#knob{position:absolute;left:45px;top:45px;width:40px;height:40px;border-radius:50%;background:#fffa}
+#act{position:fixed;right:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);padding:20px 22px;border-radius:40px;border:2px solid #fff8;background:#2a7a2acc;color:#fff;font-size:20px;font-weight:700;opacity:0;transition:opacity .2s}
+#end{position:fixed;inset:0;background:#000b;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;font-size:28px;padding:20px}
+#end button{font-size:22px;padding:14px 28px;border-radius:30px;border:0;background:#ffd27a;color:#222;font-weight:700}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud"><div id="hp"></div><div id="clk"></div><div id="bar"><i></i></div></div>
+<div id="msg"></div><div id="bark">Гав! Гав!</div><div id="red"></div><div id="fade">💤</div>
+<div id="joy"><div id="knob"></div></div><button id="act"></button>
+<div id="end"><div id="et"></div><button id="eb">Ещё раз</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),PI=Math.PI;
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(62,1,.1,400);
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+function rs(){R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',rs);rs();
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.9},o));
+function mesh(g,c,x=0,y=0,z=0,o){const m=new THREE.Mesh(g,c.isMaterial?c:M(c,o));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;return m}
+const B=(w,h,d)=>new THREE.BoxGeometry(w,h,d),S=(r,a=14,b=10)=>new THREE.SphereGeometry(r,a,b);
+// light
+const hemi=new THREE.HemisphereLight(0xbfdfff,0x3a5a2a,1),sun=new THREE.DirectionalLight(0xfff0cc,1);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);const sc=sun.shadow.camera;sc.left=sc.bottom=-40;sc.right=sc.top=40;sc.far=200;
+scene.add(hemi,sun,sun.target);
+const hutL=new THREE.PointLight(0xffb060,0,20);hutL.position.set(0,3,-22);scene.add(hutL);
+const sunM=mesh(S(5),new THREE.MeshBasicMaterial({color:0xfff2a0}),0,0,0),moonM=mesh(S(3.5),new THREE.MeshBasicMaterial({color:0xe8eeff}),0,0,0);
+sunM.castShadow=moonM.castShadow=false;scene.add(sunM,moonM);
+const stars=(()=>{const p=[];for(let i=0;i<500;i++){const a=Math.random()*PI*2,b=Math.random()*1.3+.1;p.push(Math.cos(a)*Math.cos(b)*180,Math.sin(b)*180,Math.sin(a)*Math.cos(b)*180)}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));return new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:2,sizeAttenuation:false,transparent:true,fog:false}))})();scene.add(stars);
+// ground
+const cv=document.createElement('canvas');cv.width=cv.height=128;const cx=cv.getContext('2d');cx.fillStyle='#4a8f3a';cx.fillRect(0,0,128,128);
+for(let i=0;i<1500;i++){cx.fillStyle='hsl('+(85+Math.random()*35)+',50%,'+(24+Math.random()*22)+'%)';cx.fillRect(Math.random()*128,Math.random()*128,2,3)}
+const gt=new THREE.CanvasTexture(cv);gt.wrapS=gt.wrapT=THREE.RepeatWrapping;gt.repeat.set(70,70);
+const gr=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshStandardMaterial({map:gt,roughness:1}));gr.rotation.x=-PI/2;gr.receiveShadow=true;scene.add(gr);
+// fence
+const FR=46,FN=72;for(let i=0;i<FN;i++){const a=i/FN*PI*2,a2=(i+1)/FN*PI*2,x=Math.cos(a)*FR,z=Math.sin(a)*FR,x2=Math.cos(a2)*FR,z2=Math.sin(a2)*FR;
+scene.add(mesh(B(.3,1.8,.3),0x7a5230,x,.9,z));const L=Math.hypot(x2-x,z2-z),ry=-Math.atan2(z2-z,x2-x);
+for(const y of[.7,1.35]){const r=mesh(B(L,.18,.12),0x8d6238,(x+x2)/2,y,(z+z2)/2);r.rotation.y=ry;scene.add(r)}}
+// trees
+for(let i=0;i<70;i++){const a=Math.random()*PI*2,r=54+Math.random()*70,x=Math.cos(a)*r,z=Math.sin(a)*r,s=.8+Math.random()*1.1,g=new THREE.Group();
+g.add(mesh(new THREE.CylinderGeometry(.35,.5,3,7),0x5a3a20,0,1.5,0),mesh(new THREE.ConeGeometry(2.4,4,8),0x1f5a2a,0,4.5,0),mesh(new THREE.ConeGeometry(1.8,3.2,8),0x276b32,0,6.4,0));
+g.position.set(x,0,z);g.scale.setScalar(s);scene.add(g)}
+// hut
+const hut=new THREE.Group(),WC=0xb98a5a;scene.add(hut);
+hut.add(mesh(B(8.4,3,.4),WC,0,1.5,-25),mesh(B(.4,3,6.4),WC,-4,1.5,-22),mesh(B(.4,3,6.4),WC,4,1.5,-22),mesh(B(2.7,3,.4),WC,-2.65,1.5,-19),mesh(B(2.7,3,.4),WC,2.65,1.5,-19),mesh(B(2.6,.6,.4),WC,0,2.7,-19),mesh(B(8,.1,6),0x6b4a2a,0,.05,-22));
+const roof=mesh(new THREE.ConeGeometry(6.6,2.8,4),0x8a3b1f,0,4.4,-22);roof.rotation.y=PI/4;hut.add(roof);
+hut.add(mesh(B(1.6,.3,1.3),0xd9b45a,-2.8,.2,-23.8),mesh(B(1.4,1,.1),new THREE.MeshBasicMaterial({color:0xffc070}),2,1.8,-24.75));
+// models
+const DK=0x2b2b2b;
+function legs(g,c,w,h,xs,zs){g.legs=[];for(const sx of[-1,1])for(const sz of[-1,1]){const p=new THREE.Group();p.position.set(sx*xs,h,sz*zs);p.add(mesh(B(w,h,w),c,0,-h/2,0));g.add(p);g.legs.push(p)}}
+function mkSheep(pl){const g=new THREE.Group(),w=M(0xf5f1e8,{roughness:1});g.add(mesh(S(.9,14,12),w,0,1.15,0));
+for(let i=0;i<9;i++){const a=i/9*6.28;g.add(mesh(S(.5),w,Math.cos(a)*.75,1.1+(i%3-1)*.28,Math.sin(a)*.9))}
+const h=new THREE.Group();h.position.set(0,1.5,1.0);h.add(mesh(B(.5,.55,.6),DK,0,0,.1));
+for(const s of[-1,1]){h.add(mesh(S(.08,8,6),0xffffff,s*.17,.1,.42),mesh(B(.3,.1,.16),DK,s*.36,.1,0))}
+g.add(h);g.head=h;legs(g,DK,.16,.8,.42,.5);
+if(pl){g.add(mesh(new THREE.TorusGeometry(.38,.1,8,14),0xd02020,0,1.5,.8),mesh(S(.12,8,6),0xf2c230,0,1.2,1.15))}return g}
+function mkWolf(){const g=new THREE.Group(),c=M(0x55585f);g.add(mesh(B(.8,.8,1.9),c,0,1.15,0),mesh(B(.9,.9,.8),c,0,1.35,.8));
+const h=new THREE.Group();h.position.set(0,1.45,1.35);h.add(mesh(B(.6,.55,.6),c,0,0,.2),mesh(B(.34,.3,.55),0x3a3c42,0,-.1,.65));
+for(const s of[-1,1]){h.add(mesh(new THREE.ConeGeometry(.12,.35,5),c,s*.22,.4,.1),mesh(S(.07,6,6),new THREE.MeshBasicMaterial({color:0xff2020}),s*.18,.1,.5))}
+g.add(h);g.head=h;const t=mesh(B(.2,.2,1),c,0,1.3,-1.2);t.rotation.x=.5;g.add(t);legs(g,0x3a3c42,.2,1,.3,.7);g.scale.setScalar(1.25);return g}
+function mkDog(){const g=new THREE.Group(),c=M(0x9a6a3a);g.add(mesh(B(.6,.6,1.2),c,0,.85,0));
+const h=new THREE.Group();h.position.set(0,1.15,.7);h.add(mesh(B(.45,.45,.45),c,0,0,.1),mesh(B(.25,.2,.3),0x4a3018,0,-.08,.4));
+for(const s of[-1,1])h.add(mesh(B(.1,.3,.18),0x5a3a1a,s*.26,.05,0));g.add(h);g.head=h;
+const t=mesh(B(.1,.1,.5),c,0,1.0,-.7);t.rotation.x=-.7;g.add(t);g.tail=t;legs(g,c,.14,.6,.22,.4);return g}
+// entities
+const mk=(g,x,z)=>({g,x,z,ry:0,mv:0,ph:Math.random()*6});
+const P=mk(mkSheep(true),0,8),W=mk(mkWolf(),0,0),D=mk(mkDog(),-2,-23.3);
+const NP=[];for(let i=0;i<6;i++){const a=mk(mkSheep(),(Math.random()-.5)*26,2+Math.random()*16);a.tx=a.x;a.tz=a.z;a.w=Math.random()*3;a.gz=0;NP.push(a);scene.add(a.g)}
+scene.add(P.g,W.g,D.g);W.g.visible=false;
+const tufts=[];for(let i=0;i<80;i++){const g=new THREE.Group();for(let k=0;k<4;k++){const c=mesh(new THREE.ConeGeometry(.08,.8,4),0x58b83a,(Math.random()-.5)*.4,.4,(Math.random()-.5)*.4);c.rotation.z=(Math.random()-.5)*.5;g.add(c)}
+let x,z;do{const a=Math.random()*PI*2,r=Math.sqrt(Math.random())*40;x=Math.cos(a)*r;z=Math.sin(a)*r}while(z<-16&&Math.abs(x)<7);g.position.set(x,0,z);scene.add(g);tufts.push({g,x,z,e:0})}
+// collision
+const BX=[[-4.2,-3.8,-25.2,-18.8],[3.8,4.2,-25.2,-18.8],[-4.2,4.2,-25.2,-24.8],[-4.2,-1.3,-19.2,-18.8],[1.3,4.2,-19.2,-18.8]],DOOR=[-1.3,1.3,-19.2,-18.8];
+function col(o,r,wolf){for(const b of wolf?BX.concat([DOOR]):BX){const cx=Math.max(b[0],Math.min(o.x,b[1])),cz=Math.max(b[2],Math.min(o.z,b[3]));let dx=o.x-cx,dz=o.z-cz,d=Math.hypot(dx,dz);if(d<r){if(d<1e-4){dx=0;dz=1;d=1}o.x=cx+dx/d*r;o.z=cz+dz/d*r}}
+const rr=Math.hypot(o.x,o.z);if(rr>43){o.x*=43/rr;o.z*=43/rr}}
+const inHut=o=>Math.abs(o.x)<3.6&&o.z<-19.4&&o.z>-24.6;
+function go(o,tx,tz,sp,dt,wolf){const dx=tx-o.x,dz=tz-o.z,d=Math.hypot(dx,dz);if(d>.1){const s=Math.min(sp*dt,d);o.x+=dx/d*s;o.z+=dz/d*s;o.ry=Math.atan2(dx,dz);o.mv=sp}else o.mv=0;col(o,.7,wolf)}
+const aa=(a,b,t)=>{const d=((b-a+PI)%(PI*2)+PI*2)%(PI*2)-PI;return a+d*t};
+function draw(o,dt,y=0){o.g.position.set(o.x,y,o.z);o.g.rotation.y=aa(o.g.rotation.y,o.ry,Math.min(1,dt*10));o.ph+=dt*o.mv*1.7;
+if(o.g.legs)o.g.legs.forEach((l,i)=>l.rotation.x=Math.sin(o.ph+(i%2?PI:0)+(i>1?PI/2:0))*.7*Math.min(1,o.mv/4));o.g.position.y+=Math.abs(Math.sin(o.ph))*.07*Math.min(1,o.mv/4)}
+// audio
+let AC;function tone(f0,f1,d,ty='sawtooth',v=.12){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type=ty;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(t+d)}catch(e){}}
+const bark=()=>{tone(420,180,.14);setTimeout(()=>tone(380,160,.12),170);$('bark').style.opacity=1;setTimeout(()=>$('bark').style.opacity=0,350)},howl=()=>tone(300,720,1.8,'sine',.2),bleat=()=>tone(380,250,.5,'sawtooth',.1);
+// state
+let ph='day',day=1,T=6,hp=3,full=0,yaw=0,eatCD=0,biteCD=0,sl=null,morT=0,msgT=0,flash=0,barkT=0,actH=false,ended=false;
+const mv={x:0,y:0},keys={};
+function msg(t,s=4){const m=$('msg');m.textContent=t;m.style.opacity=1;msgT=s}
+function endScr(t,b){ended=true;$('et').innerHTML=t;$('eb').textContent=b;$('end').style.display='flex'}
+$('eb').onclick=()=>{if(ph==='dead'){$('end').style.display='none';ended=false;hp=3;ph='night';day=2;T=21;P.x=0;P.z=8;W.g.visible=false;msg('Ночь. Попробуй ещё раз: ложись спать, но будь готов бежать в хижину!',6)}else location.reload()};
+// input
+addEventListener('keydown',e=>{keys[e.code]=1;if(e.code==='Space'||e.code==='KeyE')actH=true});addEventListener('keyup',e=>{keys[e.code]=0;if(e.code==='Space'||e.code==='KeyE')actH=false});
+const joy=$('joy');let jid=null;function jm(e){const r=joy.getBoundingClientRect();let x=e.clientX-r.left-65,y=e.clientY-r.top-65;const d=Math.hypot(x,y),m=50;if(d>m){x*=m/d;y*=m/d}mv.x=x/m;mv.y=y/m;$('knob').style.transform='translate('+x+'px,'+y+'px)'}
+joy.addEventListener('pointerdown',e=>{jid=e.pointerId;joy.setPointerCapture(jid);jm(e)});joy.addEventListener('pointermove',e=>{if(e.pointerId===jid)jm(e)});
+const jend=e=>{if(e.pointerId===jid){jid=null;mv.x=mv.y=0;$('knob').style.transform=''}};joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend);
+let dx0=null;$('c').addEventListener('pointerdown',e=>{dx0=e.clientX;tone(1,1.01,.01,'sine',.001)});addEventListener('pointermove',e=>{if(dx0!==null&&e.target.id==='c'){yaw-=(e.clientX-dx0)*.006;dx0=e.clientX}});addEventListener('pointerup',()=>dx0=null);
+const act=$('act');act.addEventListener('pointerdown',e=>{actH=true;e.stopPropagation()});act.addEventListener('pointerup',()=>actH=false);act.addEventListener('pointerleave',()=>actH=false);
+msg('Привет, баран! 🐑 Утро. Подходи к траве и жми «Есть траву». Джойстик — ходить, тяни по экрану — камера.',7);
+// loop
+let last=performance.now(),tm=0;
+function light(){const k=T<6?0:T<8?(T-6)/2:T<18?1:T<20?(20-T)/2:0;
+const dayC=new THREE.Color(0x8fd0ff),nightC=new THREE.Color(0x070b1c),dusk=new THREE.Color(0xff9a5a);let c=nightC.clone().lerp(dayC,k);if(k>0&&k<.6)c.lerp(dusk,.35*(1-k/.6));
+scene.background=c;scene.fog=new THREE.Fog(c,50,170);hemi.intensity=.28+.7*k;sun.intensity=.3+1.0*k;sun.color.set(k>.6?0xfff0cc:k>0?0xffb070:0x7f9fff);
+const a=(Math.min(20,Math.max(6,T))-6)/14*PI,ox=-Math.cos(a)*70,oy=Math.sin(a)*70+4,oz=30;
+sun.position.set(P.x+(k>0?ox:-30),k>0?oy:60,P.z+(k>0?oz:-20));sun.target.position.set(P.x,0,P.z);
+sunM.position.set(cam.position.x+ox*1.6,oy*1.6,cam.position.z-90);sunM.visible=k>0;moonM.position.set(cam.position.x-60,70,cam.position.z-110);moonM.visible=k<.7;
+stars.material.opacity=1-k;stars.position.copy(cam.position);hutL.intensity=(1-k)*1.6+.2;return k}
+function nearTuft(){let b=null,bd=3;for(const t of tufts)if(!t.e){const d=Math.hypot(t.x-P.x,t.z-P.z);if(d<bd){bd=d;b=t}}return b}
+function startSleep(kind){sl={kind,t:0};ph='sleep';$('fade').style.opacity=.9;$('fade').textContent='💤 Zzz…';P.mv=0}
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;tm+=dt;
+// input
+let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+mv.x,iy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+mv.y;
+const il=Math.hypot(ix,iy);if(il>1){ix/=il;iy/=il}
+const canMove=ph!=='sleep'&&ph!=='dead'&&!(ph==='morning'&&morT<8);
+if(canMove&&il>.08){const sp=6.8;P.x+=(Math.cos(yaw)*ix+Math.sin(yaw)*iy)*sp*dt;P.z+=(-Math.sin(yaw)*ix+Math.cos(yaw)*iy)*sp*dt;P.ry=Math.atan2(Math.cos(yaw)*ix+Math.sin(yaw)*iy,-Math.sin(yaw)*ix+Math.cos(yaw)*iy);P.mv=sp*Math.min(1,il)}else P.mv=0;
+col(P,.7);
+// action
+let lab=null;const nt=nearTuft();
+if(ph==='day'){if(nt)lab='🌿 Есть траву';eatCD-=dt;if(actH&&nt&&eatCD<=0){eatCD=.45;nt.e=1;nt.g.scale.setScalar(.15);full=Math.min(100,full+6);P.g.head.rotation.x=.9;if(full>=100)msg('Сыт! Скоро вечер… 🌇',3)}}
+if(ph==='night'||ph==='hut')lab='😴 Спать';
+if(lab&&actH&&(ph==='night'||ph==='hut')){actH=false;if(ph==='night')startSleep(day===1?'n1':'n2');else startSleep('hut')}
+act.textContent=lab||'';act.style.opacity=lab?1:0;P.g.head.rotation.x*=.9;
+// time
+if(ph==='day'){T+=dt*(full>=100?1.6:.25);for(const t of tufts)if(t.e&&(t.e+=dt)>25){t.e=0;t.g.scale.setScalar(1)}
+if(T>=20){T=20.5;ph='night';msg(day===1?'Наступила ночь 🌙 Пора спать. Жми «Спать».':'Снова ночь 🌙 Что-то тревожно… Ляг спать, но будь начеку.',6)}}
+if(ph==='night'||ph==='hut'||ph==='wolf')T=Math.min(T+dt*.05,22);
+// sleeping
+if(sl){sl.t+=dt;P.g.rotation.z=aa(P.g.rotation.z,.0,.1);
+if(sl.kind==='n1'&&sl.t>3){day=2;T=6;full=0;ph='day';sl=null;$('fade').style.opacity=0;msg('Утро! ☀️ Опять траву есть. А вечером будь осторожен…',5)}
+else if(sl.kind==='n2'&&sl.t>3.5){sl=null;ph='wolf';$('fade').style.opacity=0;howl();W.g.visible=true;const a=Math.random()*6.28;W.x=P.x+Math.cos(a)*1.4;W.z=P.z+Math.sin(a)*1.4;W.ry=0;hp--;flash=1;biteCD=1.8;bleat();msg('ВОЛК! 🐺 Он укусил! Беги в хижину!!!',5)}
+else if(sl.kind==='hut'&&sl.t>3){sl=null;ph='morning';morT=0;T=6.5;$('fade').style.opacity=0;W.g.visible=true;W.x=0;W.z=-50;D.x=0;D.z=-43.5;D.ry=-PI;
+for(const n of NP){n.x=(Math.random()-.5)*8;n.z=-30+Math.random()*4;n.tx=n.x;n.tz=-14;}}}
+// wolf
+if(ph==='wolf'){go(W,P.x,P.z,6.9,dt,true);biteCD-=dt;const d=Math.hypot(W.x-P.x,W.z-P.z);
+if(d<1.9&&biteCD<=0){hp--;biteCD=1.8;flash=1;bleat();const k=Math.atan2(P.x-W.x,P.z-W.z);P.x+=Math.sin(k)*2.2;P.z+=Math.cos(k)*2.2;col(P,.7)}
+if(hp<=0){ph='dead';endScr('Волк победил… 🐺<br><small>Беги к хижине сразу, как он укусит!</small>','Ещё раз')}
+else if(inHut(P)){ph='hut';msg('Ты в хижине! 🏠 Собака защитит. Ложись спать.',5)}}
+if(ph==='hut'){const wx=Math.sin(tm*.5)*8,wz=-12+Math.cos(tm*.9)*2.5;go(W,wx,wz,5,dt,true);if(!inHut(P)){ph='wolf'}
+D.ry=Math.atan2(W.x-D.x,W.z-D.z);const dd=Math.hypot(W.x,W.z+19);go(D,0,-21,2.5,dt);barkT-=dt;if(dd<14&&barkT<=0){barkT=1.1;bark();D.ry=Math.atan2(W.x-D.x,W.z-D.z)}}
+if(ph==='morning'){morT+=dt;W.x=Math.sin(tm*.7)*7;W.z=-50;W.ry=Math.atan2(Math.cos(tm*.7),0)||0;W.mv=2.5;D.ry=Math.atan2(W.x-D.x,W.z-D.z);D.mv=0;D.x=Math.sin(tm*.7)*3;barkT-=dt;if(barkT<=0){barkT=.9;bark()}
+if(morT>2&&morT<2.2)msg('Утро ☀️ Собака лает на волка за забором — он не пролезет!',7);
+if(morT>12&&!ended){msg('',0);endScr('Вы выжили! 🐑🏠🐕<br><small>Ночь волка пережита.</small>','Играть заново')}}
+// npcs
+for(const n of NP){let hide=(ph==='hut'||ph==='wolf'||ph==='sleep'&&sl&&sl.kind==='hut');
+if(ph==='wolf'||ph==='hut'){if(!n.fl){n.fl=1;n.tx=(Math.random()-.5)*5;n.tz=-23+Math.random()*2.5}go(n,n.tx,n.tz,5.5,dt)}
+else{n.fl=0;if(ph==='night'||ph==='sleep'){n.mv=0;}else{n.w-=dt;if(n.w<=0){n.w=2+Math.random()*4;n.tx=Math.max(-38,Math.min(38,n.x+(Math.random()-.5)*14));n.tz=Math.max(-14,Math.min(38,n.z+(Math.random()-.5)*14));n.gz=Math.random()<.5}
+go(n,n.tx,n.tz,Math.hypot(n.tx-n.x,n.tz-n.z)>.5?1.8:0,dt)}}
+n.g.head.rotation.x=(n.mv<.1&&n.gz&&ph==='day')?.8:0;draw(n,dt);const sl2=(ph==='night'||ph==='sleep')&&!n.fl;n.g.scale.y=sl2?.8:1}
+// draw main
+draw(P,dt,sl?.05:0);draw(W,dt);W.g.head.rotation.x=Math.sin(tm*8)*.05;D.g.tail.rotation.z=Math.sin(tm*14)*.5;
+if(ph==='hut'||ph==='morning'||D.mv)D.g.head.rotation.x=Math.sin(tm*20)*.12;
+if(ph!=='hut'&&ph!=='morning'){D.mv=0}
+D.g.position.set(D.x,0,D.z);D.g.rotation.y=aa(D.g.rotation.y,D.ry,Math.min(1,dt*10));
+if(ph==='day'||ph==='night'||ph==='sleep'){D.x=-2;D.z=-23.3;D.ry=PI/2}
+// camera
+if(ph==='morning'&&morT<8){cam.position.lerp(new THREE.Vector3(7,3.5,-36),.05);cam.lookAt(0,1.2,-47)}
+else{const inside=inHut(P),dist=inside?7:11,pitch=inside?.9:.5,tx=P.x,tz=P.z;
+const tp=new THREE.Vector3(tx+Math.sin(yaw)*Math.cos(pitch)*dist,1+Math.sin(pitch)*dist,tz+Math.cos(yaw)*Math.cos(pitch)*dist);cam.position.lerp(tp,Math.min(1,dt*6));cam.lookAt(P.x,1.3,P.z)}
+roof.visible=!inHut(P)&&!(cam.position.z<-19&&Math.abs(cam.position.x)<5&&cam.position.y<4);
+const k=light();
+// hud
+$('hp').textContent='❤️'.repeat(Math.max(0,hp))+'🖤'.repeat(3-Math.max(0,hp));
+const hh=Math.floor(T)%24,mm=Math.floor((T%1)*60);$('clk').textContent='День '+day+' · '+String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+(k>0?' ☀️':' 🌙');$('bar').firstChild.style.width=full+'%';
+flash=Math.max(0,flash-dt*1.2);$('red').style.opacity=flash;
+if(msgT>0&&(msgT-=dt)<=0)$('msg').style.opacity=0;
+R.render(scene,cam);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></body></html>
